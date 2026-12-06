@@ -99,6 +99,7 @@ public final class ConnectionBanner implements HudElement {
 			case SIM -> fs.speed() != null && fs.speed() != 1.0 ? "sim ×" + trim(fs.speed()) : "sim";
 			case CLAUDE -> "claude";
 			case CODEX -> "codex";
+			case GROK -> "Grok Build";
 			default -> fs.backend().wire();
 		};
 	}
@@ -136,9 +137,14 @@ public final class ConnectionBanner implements HudElement {
 		String head = switch (fs.backend()) {
 			case CODEX -> "Codex backend can't authenticate";
 			case CLAUDE -> "Claude backend can't authenticate";
+			case GROK -> "Grok Build backend can't authenticate";
 			default -> "Agent backend can't authenticate";
 		};
-		String msg = fs.message() != null ? fs.message() : "run `claude` and /login, then restart the Foreman";
+		String msg = fs.message() != null ? fs.message() : switch (fs.backend()) {
+			case GROK -> "run `grok login`, then restart the Foreman";
+			case CODEX -> "run `codex login`, then restart the Foreman";
+			default -> "run `claude` and /login, then restart the Foreman";
+		};
 		int maxW = Math.min(360, g.guiWidth() - 40);
 		var lines = TextUtil.wrap(font, msg, maxW - 34);
 		Kit.Padding p = Kit.padding("panel_paper");

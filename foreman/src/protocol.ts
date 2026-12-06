@@ -61,12 +61,12 @@ export type NotifyLevel = z.infer<typeof NotifyLevel>;
 export const WorktreeStatus = z.enum(['active', 'merged', 'abandoned']);
 export type WorktreeStatus = z.infer<typeof WorktreeStatus>;
 
-export const BackendName = z.enum(['sim', 'claude', 'codex']);
+export const BackendName = z.enum(['sim', 'claude', 'codex', 'grok']);
 export type BackendName = z.infer<typeof BackendName>;
 
 export const AuthStatus = z
   .enum(['ok', 'failed', 'unknown', 'checking'])
-  .describe('`failed` must be shown loudly (in-world banner): the claude backend cannot run.');
+  .describe('`failed` must be shown in the in-world banner because an engine cannot run.');
 export type AuthStatus = z.infer<typeof AuthStatus>;
 
 const Id = z.string().min(1);
@@ -93,7 +93,7 @@ export const Agent = z.object({
   worktree: Id.optional().describe('id of the worktree the agent is working in (see Repo.worktrees)'),
   paused: z.boolean(),
   active: z.boolean().describe('false = off shift (not on the current team, or stopped by the user); render idle in the lounge'),
-  engine: z.enum(['claude', 'codex']).optional().describe('which engine runs this agent (absent: the sim)'),
+  engine: z.enum(['claude', 'codex', 'grok']).optional().describe('which engine runs this agent (absent: the sim)'),
   model: z.string().optional().describe('the model it runs, for display, e.g. "Opus 5.5" or "GPT-6 Astra" (the real model once a turn reported it)'),
 });
 export type Agent = z.infer<typeof Agent>;

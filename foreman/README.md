@@ -37,6 +37,9 @@ npm run start -- --backend claude --repo C:\path\to\your\repo --use-claude-login
 npm run start -- --backend codex --repo C:\path\to\your\repo
 npm run start -- --backend claude --worker-engine codex --repo C:\path\to\your\repo
 
+# Grok Build via ACP, using your local Grok login
+npm run start -- --backend grok --repo /path/to/repo
+
 # simulated team on a fresh sandbox repo (no API calls) - for demos and screenshot QA
 npm run start -- --backend sim --reset --speed 2
 
@@ -74,9 +77,9 @@ most ~100 ms of state, and interrupted agent turns resume on the next start.
 
 | flag / env | default | |
 | --- | --- | --- |
-| `--backend sim\|claude\|codex` / `AGENTCRAFT_BACKEND` | `claude` | codex: an all-Codex team |
-| `--lead-engine` / `--worker-engine` `claude\|codex` | the backend's | mixed teams, e.g. a Claude lead with Codex workers |
-| `--engines kit=codex,...` / `AGENTCRAFT_ENGINES` | | engine per agent |
+| `--backend sim\|claude\|codex\|grok` / `AGENTCRAFT_BACKEND` | `claude` | the team's default engine, or the scripted simulation |
+| `--lead-engine` / `--worker-engine` `claude\|codex\|grok` | the backend's | engine per role, e.g. a Grok lead with Codex workers |
+| `--engines kit=codex,...` / `AGENTCRAFT_ENGINES` | | engine per agent, overrides the role choice |
 | `--codex-model`, `--codex-lead-model`, `--codex-worker-model`, `--codex-effort` | your Codex config | Codex models and reasoning effort |
 | `--codex-path` / `AGENTCRAFT_CODEX_PATH` | `codex` on PATH, else the Codex app's | the Codex CLI |
 | `--port` / `AGENTCRAFT_PORT` | `7878` | WebSocket port (127.0.0.1 only) |
@@ -107,7 +110,29 @@ so launch scripts can find it; `<home>/foreman.json` holds the same for the firs
 it exits, another live profile takes its place). A second Foreman on a profile that is already
 running is refused (two would both write its `state.json`).
 
-## Engines: Claude and Codex
+## Engines: Claude, Codex and Grok Build
+
+### Grok Build via ACP
+
+Install the local Grok Build CLI and sign in with `grok login`. The Windows launcher does not
+support the Grok backend. Start a full Grok team or mix engines:
+
+```sh
+npm run start -- --backend grok --repo /path/to/demo-repo
+npm run start -- --backend codex --lead-engine grok --profile grok-lead --repo /path/to/demo-repo
+npm run start -- --backend codex --workers kit --engines kit=grok --profile grok-worker --repo /path/to/demo-repo
+```
+
+If `grok` is off PATH, set `AGENTCRAFT_GROK_PATH` to its executable. The lead uses a read-only
+checkout with tools to plan and review. Workers use Grok's `strict` sandbox in their own
+worktrees. Each role exposes its AgentCraft tools through a per-turn MCP endpoint. Foreman
+handles permission requests that Grok sends over ACP. Grok also applies its own tool policy.
+Foreman runs CI and commits worker edits during an approved merge. If a Grok worker's merge
+conflicts, Foreman prepares the conflicted files in that worker's worktree. The worker edits
+the files and sends them back through review for fresh approval. Grok's sandbox can restrict
+access to user-installed runtimes such as Node under nvm.
+A Grok lead requires a checkout and Git metadata outside writable temporary directories and
+the Grok home directory.
 
 The team (`src/agents/team.ts`: task graph, worktrees, scheduling, CI, reviews, merges, steering,
 restarts) runs each agent turn through an engine, chosen per agent:

@@ -53,7 +53,7 @@ public final class AgentView {
 	public int awaitingCount;
 	public String role = "";
 	public @Nullable String title;
-	/** Which engine runs this agent ("claude", "codex"; null: the sim) and its model for display ("Opus 5.5"). */
+	/** Which engine runs this agent (null for sim) and its model for display. */
 	public @Nullable String engine;
 	public @Nullable String model;
 	/** Laid-out nameplates, rebuilt by {@link Nameplate#of} / {@link Nameplate#compactOf} only when their text changes. */

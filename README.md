@@ -228,6 +228,13 @@ checked by AgentCraft's policy (and asked in game when it needs you), the lead's
 `--codex-model`, and mix engines per agent with `--engines kit=codex,wren=claude`. Every agent's nameplate shows the
 model it runs, like **Opus 5.5** or **GPT-6 Astra**, so a mixed team is easy to read at a glance.
 
+**Grok Build.** Install the local Grok Build CLI and run `grok login`. Start an all-Grok team with
+`node tools/unix.mjs launch --backend grok --repo /path/to/your/repo`. To keep Codex workers and
+use Grok as lead, start with `--backend codex --foreman-arg --lead-engine --foreman-arg grok`.
+The Grok lead plans and reviews with read-only checkout access. Grok workers edit their own
+worktrees under the `strict` sandbox, and Foreman runs CI and handles approved merges.
+See [Foreman engine options](foreman/README.md#engines-claude-codex-and-grok-build).
+
 **Your name.** The agents call you by your OS user name. Change it with
 `-ForemanArgs '--user-name','Sam'`, `AGENTCRAFT_USER_NAME`, or `{"userName": "Sam"}` in
 `~/.agentcraft/config.json`.

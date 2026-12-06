@@ -26,9 +26,9 @@ export function rmrf(p: string): void {
 let demoMod: { createDemo: (o: { dir: string; force?: boolean; quiet?: boolean }) => { dir: string; head: string } } | undefined;
 
 /** Create the pocket-notes demo repo in a fresh temp dir. */
-export async function demoRepo(): Promise<string> {
+export async function demoRepo(parent = os.tmpdir()): Promise<string> {
   demoMod ??= (await import(pathToFileURL(path.join(PROJECT_ROOT, 'sandbox', 'create-demo.mjs')).href)) as typeof demoMod;
-  const dir = path.join(tempDir('ac-demo-'), 'demo-app');
+  const dir = path.join(fs.mkdtempSync(path.join(parent, 'ac-demo-')), 'demo-app');
   demoMod!.createDemo({ dir, quiet: true });
   return dir;
 }

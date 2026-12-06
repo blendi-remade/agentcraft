@@ -129,6 +129,24 @@ describe('RepoManager', () => {
     expect((await git(repoPath, ['status', '--porcelain', '--untracked-files=no'])).stdout.trim()).toBe('');
   });
 
+  it('prepares the merge for a worker that can edit files but cannot write Git metadata', async () => {
+    const wt = h.fm.repos.findWorktree('demo-app', 'wren')!;
+    const headBefore = await gitOut(repoPath, ['rev-parse', 'HEAD']);
+    await h.fm.repos.prepareConflict('demo-app', wt.id);
+    expect(await gitOut(wt.path, ['rev-parse', 'MERGE_HEAD'])).toBe(headBefore);
+    const file = path.join(wt.path, 'src', 'format.ts');
+    expect(fs.readFileSync(file, 'utf8')).toContain('<<<<<<<');
+    await expect(h.fm.repos.commitAll('demo-app', wt.id, 'unresolved')).rejects.toThrow(/remaining conflict markers/);
+    expect(await gitOut(repoPath, ['rev-parse', 'HEAD'])).toBe(headBefore);
+    // Resolving in favor of the agent's previous content still requires a merge commit.
+    fs.writeFileSync(file, await gitOut(wt.path, ['show', 'HEAD:src/format.ts']) + '\n');
+    const decision = mergeDecision('demo-app', wt.id);
+    h.fm.decisions.answer(decision.id, 'Merge');
+    await h.fm.repos.merge(h.fm.decisions.get(decision.id)!);
+    expect(await gitOut(repoPath, ['merge-base', '--is-ancestor', headBefore, wt.branch])).toBe('');
+    expect(fs.readFileSync(path.join(repoPath, 'src', 'format.ts'), 'utf8')).toContain('Terminal rendering (agent version).');
+  });
+
   it('merges an approved branch with a merge commit and keeps the branch + diff', async () => {
     const wt = h.fm.repos.findWorktree('demo-app', 'kit')!;
     const t = h.fm.tasks.get(wt.taskId!)!;

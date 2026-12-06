@@ -48,6 +48,29 @@ describe('loadConfig argument checking', () => {
     expect(cfg.sim.speed).toBe(2);
   });
 
+  it('defaults a Grok backend to Grok for both roles', () => {
+    const cfg = load(['--backend', 'grok']);
+    expect(cfg.backend).toBe('grok');
+    expect(cfg.profile).toBe('grok');
+    expect(cfg.engines).toEqual({ lead: 'grok', worker: 'grok', byAgent: {} });
+  });
+
+  it('selects Grok in mixed teams and gives per-member overrides precedence over the role', async () => {
+    const { createTeam } = await import('../src/agents/teams.js');
+    const { makeForeman } = await import('./helpers.js');
+    home = tempDir();
+    const { fm, cfg } = makeForeman(home, ['--backend', 'grok', '--lead-engine', 'grok', '--worker-engine', 'codex', '--engines', 'kit=grok,marlow=claude']);
+    try {
+      const team = createTeam(fm, cfg);
+      expect(team.name).toBe('grok');
+      expect(team.engineFor('marlow').id).toBe('claude');
+      expect(team.engineFor('kit').id).toBe('grok');
+      expect(team.engineFor('wren').id).toBe('codex');
+    } finally {
+      await fm.close();
+    }
+  });
+
   // regression: PowerShell `-File launch.ps1 -ForemanArgs '--workers,juniper,kit,--model,sonnet'` hands
   // the Foreman ONE argument; it used to be ignored silently and the team started on opus/medium/3 workers
   it('refuses an argument that PowerShell joined with commas', () => {

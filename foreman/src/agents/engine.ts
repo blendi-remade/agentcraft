@@ -5,8 +5,8 @@
 import type { ChildProcess } from 'node:child_process';
 import type { AgentTool, TurnHandle } from './tools.js';
 
-export type EngineId = 'claude' | 'codex';
-export const ENGINE_IDS: readonly EngineId[] = ['claude', 'codex'];
+export const ENGINE_IDS = ['claude', 'codex', 'grok'] as const;
+export type EngineId = typeof ENGINE_IDS[number];
 export type Role = 'lead' | 'worker';
 
 export interface TurnStats {
