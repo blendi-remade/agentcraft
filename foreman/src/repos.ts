@@ -502,9 +502,16 @@ export class RepoManager {
     const ref = `refs/heads/${w.branch}`;
     const identity = agentIdentity(w.agentId);
     if (v.head === ref) {
+      const merging = fs.existsSync(path.join(v.gitDir, 'MERGE_HEAD'));
       await git(w.path, ['add', '-A']);
+      if (merging) {
+        const check = await git(w.path, ['diff', '--cached', '--check'], { allowFail: true });
+        if (check.stdout.includes('leftover conflict marker')) {
+          throw new RepoError(`resolve the remaining conflict markers in ${w.id} before merging`, 'refused');
+        }
+      }
       const st = await git(w.path, ['diff', '--cached', '--quiet'], { allowFail: true });
-      if (st.code === 0) return false;
+      if (!merging && st.code === 0) return false;
       await git(w.path, ['commit', '-q', '--no-verify', '-m', message], { env: identity });
       return true;
     }
@@ -525,6 +532,30 @@ export class RepoManager {
       fs.rmSync(tmpIndex, { force: true });
       fs.rmSync(`${tmpIndex}.lock`, { force: true });
     }
+  }
+
+  /** Populate conflicts for a sandboxed worker without granting it access to shared Git data. */
+  prepareConflict(repoId: string, worktreeId: string): Promise<void> {
+    return this.serial(repoId, async () => {
+      const repo = this.require(repoId);
+      const worktree = this.requireWorktree(repoId, worktreeId);
+      const verified = await this.verifyWorktreeGit(repo, worktree);
+      if (worktree.status !== 'active' || !worktree.branch.startsWith(BRANCH_PREFIX) || !verified.ok
+        || verified.head !== `refs/heads/${worktree.branch}`) {
+        throw new RepoError(`refusing to prepare a conflict outside the active agent branch ${worktree.branch}`, 'refused');
+      }
+      if ((await gitOut(worktree.path, ['status', '--porcelain'])) || fs.existsSync(path.join(verified.gitDir, 'MERGE_HEAD'))) {
+        throw new RepoError(`${worktree.id} has pending changes or a merge in progress`, 'refused');
+      }
+      const base = await gitOut(repo.path, ['rev-parse', '--verify', `refs/heads/${worktree.base}`]);
+      const merge = await git(worktree.path, [
+        '-c', 'rerere.enabled=false', '-c', 'merge.autostash=false',
+        'merge', '--no-ff', '--no-commit', '--no-edit', base,
+      ], { env: agentIdentity(worktree.agentId), allowFail: true });
+      if (merge.code !== 0 && (merge.code !== 1 || !fs.existsSync(path.join(verified.gitDir, 'MERGE_HEAD')))) {
+        throw new RepoError(`could not prepare conflicts for ${worktree.id}: ${tailLines(merge.stderr || merge.stdout, 2)}`, 'failed');
+      }
+    });
   }
 
   /** Where (if anywhere) a branch is checked out. */

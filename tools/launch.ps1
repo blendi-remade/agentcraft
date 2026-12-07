@@ -25,7 +25,7 @@
 #>
 [CmdletBinding(PositionalBinding = $false)]
 param(
-    [ValidateSet('sim', 'claude', 'codex')][string]$Backend,
+    [ValidateSet('sim', 'claude', 'codex', 'grok')][string]$Backend,
     [string[]]$Repo,
     [Alias('Profile')][string]$ForemanProfile,
     # -Showcase [busy|late]: a switch with an optional positional value
@@ -87,6 +87,7 @@ if ($showcaseOn) {
     if (-not $ShowcaseAt) { $ShowcaseAt = 'busy' }
 }
 if (-not $Backend) { if ($env:AGENTCRAFT_BACKEND) { $Backend = $env:AGENTCRAFT_BACKEND } else { $Backend = 'claude' } }
+if ($Backend -eq 'grok') { Fail 'The Grok Build backend requires local sandboxing. Launch it from macOS or Linux with tools/unix.mjs.' }
 if (-not $ForemanProfile) {
     if ($showcaseOn) { if ($ShowcaseAt -eq 'late') { $ForemanProfile = 'showcase-late' } else { $ForemanProfile = 'showcase' } }
     else { $ForemanProfile = $Backend }

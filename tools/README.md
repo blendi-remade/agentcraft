@@ -10,6 +10,7 @@ Linux install your distribution's Java 25 JDK (Arch: `pacman -S jdk25-openjdk`) 
 node tools/unix.mjs launch --backend sim            # free simulated team
 node tools/unix.mjs stop --profile sim
 node tools/unix.mjs launch --repo /path/to/repo --use-claude-login
+node tools/unix.mjs launch --backend grok --repo /path/to/repo   # uses a local Grok Build login
 node tools/unix.mjs stop                           # save/quit game, stop Foreman
 ```
 
@@ -22,6 +23,9 @@ one component; `--no-wait` to return immediately while Minecraft builds. Repeat
 recorded by this launcher. Agent decisions show a desktop notification (Notification Center on
 macOS, `notify-send` on Linux). The screenshot QA command, `node tools/qa.mjs`, also uses this
 launcher on macOS and Linux.
+
+For the Grok backend, install the local Grok Build CLI and run `grok login` first. Set
+`AGENTCRAFT_GROK_PATH` if its executable is outside PATH.
 
 ### Your own launcher instance (Prism, MultiMC, ...)
 
@@ -70,7 +74,7 @@ If the game of this checkout is already running it is reused (one client per che
 
 | parameter | default | |
 | --- | --- | --- |
-| `-Backend sim\|claude` | `claude` (`AGENTCRAFT_BACKEND`) | `-Showcase` implies `sim` |
+| `-Backend sim\|claude\|codex` | `claude` (`AGENTCRAFT_BACKEND`) | `-Showcase` implies `sim`. The Grok backend uses the Unix launcher. |
 | `-Repo <path>[,<path>]` | | registered at start, or sent as `repo.add` to a running Foreman |
 | `-Profile <name>` | backend name; `showcase` / `showcase-late` | state lives in `<home>/<profile>` |
 | `-Showcase [busy\|late]` | | hold a static scripted state (QA screenshots); always a fresh (`--reset`) profile |

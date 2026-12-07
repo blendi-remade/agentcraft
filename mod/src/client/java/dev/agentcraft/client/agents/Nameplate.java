@@ -66,15 +66,22 @@ public final class Nameplate {
 		if (v.model != null && !v.model.isBlank()) {
 			return v.model;
 		}
-		return "codex".equals(v.engine) ? "Codex" : "claude".equals(v.engine) ? "Claude" : v.engine;
+		return switch (v.engine) {
+			case "codex" -> "Codex";
+			case "claude" -> "Claude";
+			case "grok" -> "Grok Build";
+			default -> v.engine;
+		};
 	}
 
-	/** Chip colours by engine: Claude in clay, Codex in OpenAI's black and white. */
+	/** Chip colours by engine. */
 	private static int chipBg(@org.jspecify.annotations.Nullable String engine) {
+		if ("grok".equals(engine)) return 0xFF2D3440;
 		return "codex".equals(engine) ? 0xFFEDEDED : 0xFFD97757;
 	}
 
 	private static int chipFg(@org.jspecify.annotations.Nullable String engine) {
+		if ("grok".equals(engine)) return 0xFFF3F4F6;
 		return "codex".equals(engine) ? 0xFF0D0D0D : 0xFF2A170E;
 	}
 

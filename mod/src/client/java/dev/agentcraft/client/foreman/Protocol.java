@@ -87,7 +87,7 @@ public final class Protocol {
 	}
 
 	public enum BackendName implements Wire {
-		SIM, CLAUDE, CODEX, UNKNOWN
+		SIM, CLAUDE, CODEX, GROK, UNKNOWN
 	}
 
 	public enum AuthStatus implements Wire {

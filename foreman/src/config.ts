@@ -3,9 +3,12 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJson } from './util/fsx.js';
-import type { BackendName } from './protocol.js';
+import { BackendName } from './protocol.js';
 import { defaultUserName } from './user.js';
 import type { EffortLevel } from '@anthropic-ai/claude-agent-sdk';
+import { ENGINE_IDS as ENGINE_NAMES, type EngineId } from './agents/engine.js';
+
+export { ENGINE_NAMES };
 
 export const FOREMAN_VERSION = '0.1.0';
 
@@ -40,8 +43,7 @@ export interface ClaudeConfig {
   leadReadCommands: string[];
 }
 
-export type EngineName = 'claude' | 'codex';
-export const ENGINE_NAMES: readonly EngineName[] = ['claude', 'codex'];
+export type EngineName = EngineId;
 
 /** Codex engine (`codex app-server`): models and effort default to your Codex config. */
 export interface CodexConfig {
@@ -212,7 +214,7 @@ export const KNOWN_FLAGS = new Set([
 
 function engineName(v: unknown, d: EngineName, what: string): EngineName {
   if (v === undefined || v === '') return d;
-  if (typeof v === 'string' && (ENGINE_NAMES as string[]).includes(v)) return v as EngineName;
+  if (typeof v === 'string' && ENGINE_NAMES.some((name) => name === v)) return v as EngineName;
   throw new Error(`unknown ${what} "${String(v)}" (use ${ENGINE_NAMES.join(' or ')})`);
 }
 
@@ -253,8 +255,10 @@ export function loadConfig(argv: string[], env: NodeJS.ProcessEnv = process.env)
   const pick = (k: string, envKey?: string): unknown => flags[k] ?? (envKey ? env[envKey] : undefined) ?? file[k];
 
   const backendRaw = String(pick('backend', 'AGENTCRAFT_BACKEND') ?? 'claude');
-  if (backendRaw !== 'sim' && backendRaw !== 'claude' && backendRaw !== 'codex') throw new Error(`unknown backend "${backendRaw}" (use sim, claude or codex)`);
-  const backend = backendRaw as BackendName;
+  const parsedBackend = BackendName.safeParse(backendRaw);
+  if (!parsedBackend.success) throw new Error(`unknown backend "${backendRaw}" (use ${BackendName.options.join(', ')})`);
+  const backend = parsedBackend.data;
+  const defaultEngine = backend === 'sim' ? 'claude' : backend;
   const profile = str(pick('profile', 'AGENTCRAFT_PROFILE')) ?? backend;
   if (!/^[a-zA-Z0-9_-]+$/.test(profile)) throw new Error(`bad profile name "${profile}"`);
 
@@ -319,8 +323,8 @@ export function loadConfig(argv: string[], env: NodeJS.ProcessEnv = process.env)
       leadEffort: str(flags['codex-lead-effort']) ?? str(flags['codex-effort']) ?? str(fileCodex.leadEffort) ?? str(fileCodex.effort),
     },
     engines: {
-      lead: engineName(pick('lead-engine', 'AGENTCRAFT_LEAD_ENGINE') ?? (file.engines as Record<string, unknown> | undefined)?.lead, backend === 'codex' ? 'codex' : 'claude', 'lead engine'),
-      worker: engineName(pick('worker-engine', 'AGENTCRAFT_WORKER_ENGINE') ?? (file.engines as Record<string, unknown> | undefined)?.worker, backend === 'codex' ? 'codex' : 'claude', 'worker engine'),
+      lead: engineName(pick('lead-engine', 'AGENTCRAFT_LEAD_ENGINE') ?? (file.engines as Record<string, unknown> | undefined)?.lead, defaultEngine, 'lead engine'),
+      worker: engineName(pick('worker-engine', 'AGENTCRAFT_WORKER_ENGINE') ?? (file.engines as Record<string, unknown> | undefined)?.worker, defaultEngine, 'worker engine'),
       byAgent: engineMap(flags.engines ?? env.AGENTCRAFT_ENGINES ?? (file.engines as Record<string, unknown> | undefined)?.byAgent),
     },
     sim: {
@@ -340,7 +344,7 @@ export const HELP = `AgentCraft Foreman ${FOREMAN_VERSION}
 
 usage: npm run start -- [options]
 
-  --backend sim|claude|codex  agent backend (default: claude; codex = an all-Codex team)
+  --backend sim|claude|codex|grok  agent backend (default: claude)
   --repo <path>[,<path>]   register local git repo(s) at start (sim: defaults to a fresh sandbox/sim-demo)
   --goal "<text>"          submit a goal right away
   --port <n>               WebSocket port (default 7878, env AGENTCRAFT_PORT)
@@ -385,15 +389,21 @@ usage: npm run start -- [options]
   --no-lead-review         skip the lead's review turn before merge decisions
   --no-resume              do not resume interrupted sessions on start
 
- codex engine (--backend codex, or mixed teams)
+ mixed teams
+  --lead-engine claude|codex|grok / --worker-engine claude|codex|grok
+                           mix engines (default: the backend's), e.g. a Grok lead with Codex workers
+  --engines <agent=engine,...>  per agent, e.g. kit=grok,wren=claude (env AGENTCRAFT_ENGINES)
+
+ codex engine
   auth: your Codex login (\`codex login\`: ChatGPT or an OpenAI API key)
-  --lead-engine claude|codex / --worker-engine claude|codex
-                           mix engines (default: the backend's), e.g. a Claude lead with Codex workers
-  --engines <agent=engine,...>  per agent, e.g. kit=codex,wren=claude (env AGENTCRAFT_ENGINES)
   --codex-path <path>      the codex CLI (default: on PATH, else the Codex desktop app's)
   --codex-model <m>        model for Codex agents (default: your Codex config's model)
   --codex-lead-model <m> / --codex-worker-model <m>
   --codex-effort <e>       reasoning effort (low|medium|high|xhigh...; default: your Codex config's)
   Codex agents get none of your own MCP servers, plugins, web search or apps; every command and
   out-of-worktree edit goes through the same policy and in-game permission prompts.
+
+ grok engine
+  auth: your Grok Build login (\`grok login\`)
+  AGENTCRAFT_GROK_PATH    Grok Build CLI executable override (default: grok on PATH)
 `;

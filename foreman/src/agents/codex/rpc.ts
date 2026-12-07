@@ -22,6 +22,7 @@ export interface AppServerOptions {
   env: NodeJS.ProcessEnv;
   /** extra CLI args before `app-server` subcommand args (e.g. `-c key=value`) */
   args?: string[];
+  command?: { label: string; args: string[]; jsonrpc: true };
   onStderr?(text: string): void;
 }
 
@@ -33,13 +34,16 @@ export class AppServer {
   private requestHandler: ((method: string, params: Json) => Promise<Json>) | undefined;
   private exitError: Error | undefined;
   private stderrTail: string[] = [];
+  private readonly jsonrpc: boolean;
   /** settles when the process has exited */
   readonly exited: Promise<{ code: number | null; signal: NodeJS.Signals | null }>;
 
   constructor(bin: string, opts: AppServerOptions) {
     // a .cmd/.bat shim (npm's global install on Windows) only runs through cmd.exe
     const viaCmd = process.platform === 'win32' && /\.(cmd|bat)$/i.test(bin);
-    const args = [...(opts.args ?? []), 'app-server'];
+    const args = opts.command?.args ?? [...(opts.args ?? []), 'app-server'];
+    const label = opts.command?.label ?? 'codex app-server';
+    this.jsonrpc = opts.command?.jsonrpc ?? false;
     this.child = viaCmd
       ? spawn(process.env.ComSpec ?? 'cmd.exe', ['/d', '/s', '/c', `"${bin}" ${args.join(' ')}`], { cwd: opts.cwd, env: opts.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true, windowsVerbatimArguments: true })
       : spawn(bin, args, { cwd: opts.cwd, env: opts.env, stdio: ['pipe', 'pipe', 'pipe'], windowsHide: true });
@@ -54,11 +58,11 @@ export class AppServer {
     });
     this.exited = new Promise((resolve) => {
       this.child.once('error', (e) => {
-        this.fail(new Error(`could not start codex: ${e.message}`));
+        this.fail(new Error(`could not start ${label}: ${e.message}`));
         resolve({ code: null, signal: null });
       });
       this.child.once('exit', (code, signal) => {
-        this.fail(new Error(`codex app-server exited (${signal ?? code})${this.stderrTail.length ? `: ${this.stderrTail.slice(-3).join(' | ')}` : ''}`));
+        this.fail(new Error(`${label} exited (${signal ?? code})${this.stderrTail.length ? `: ${this.stderrTail.slice(-3).join(' | ')}` : ''}`));
         resolve({ code, signal });
       });
     });
@@ -117,9 +121,9 @@ export class AppServer {
     if (this.child.exitCode === null && this.child.signalCode === null) this.child.kill();
   }
 
-  private write(msg: Json): void {
+  private write(msg: Record<string, unknown>): void {
     if (this.exitError || !this.child.stdin?.writable) return;
-    this.child.stdin.write(`${JSON.stringify(msg)}\n`);
+    this.child.stdin.write(`${JSON.stringify(this.jsonrpc ? { jsonrpc: '2.0', ...msg } : msg)}\n`);
   }
 
   private fail(e: Error): void {

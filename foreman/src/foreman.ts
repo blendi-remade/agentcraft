@@ -46,7 +46,7 @@ export interface Backend {
    * the backend sent the task back to its worker to merge the base and resolve it; false (or no
    * method) leaves the merge decision open with the reason, for the user to handle.
    */
-  onMergeConflict?(task: Task, info: { base: string; branch: string; files: string[]; reason: string }): boolean;
+  onMergeConflict?(task: Task, info: { base: string; branch: string; files: string[]; reason: string }): boolean | Promise<boolean>;
   onTaskAction(task: Task, action: 'reassign' | 'cancel' | 'retry' | 'prioritize', arg?: string): void;
   onAgentAction(agentId: string, action: 'pause' | 'resume' | 'stop' | 'spawn', arg?: string): Promise<void> | void;
 }
@@ -414,13 +414,13 @@ export class Foreman {
           const info = { base: wt?.base ?? 'main', branch: wt?.branch ?? d.worktree, files: e.files, reason };
           let handled = false;
           try {
-            handled = this.backend.onMergeConflict(task, info);
+            handled = await this.backend.onMergeConflict(task, info);
           } catch (err) {
             this.log.error(`backend.onMergeConflict: ${(err as Error).message}`);
           }
           if (handled) {
             this.log.info(`merge for ${d.id} conflicts with ${info.base} (${e.files.join(', ')}): sent back to ${task.assignee}`);
-            this.bus.feed('merge', `${task.id} conflicts with ${info.base} in ${e.files.join(', ') || 'some files'}: ${this.nameOf(task.assignee)} merges ${info.base} and resolves it`, { agentId: task.assignee });
+            this.bus.feed('merge', `${task.id} conflicts with ${info.base} in ${e.files.join(', ') || 'some files'}: sent to ${this.nameOf(task.assignee)} to resolve`, { agentId: task.assignee });
             this.notify('info', `${task.id} conflicts with ${info.base}: sent back to ${this.nameOf(task.assignee)} to resolve`);
             return;
           }

@@ -131,7 +131,7 @@ export interface TeamEngines {
 }
 
 export interface TeamOptions {
-  /** the backend name reported to clients ("claude" or "codex": the workers' engine) */
+  /** the configured backend name reported to clients */
   name: BackendName;
   engines: TeamEngines;
   /** skip the startup auth probe (tests) */
@@ -1146,9 +1146,22 @@ export class TeamBackend implements Backend {
     }
   }
 
-  onMergeConflict(task: Task, info: { base: string; branch: string; files: string[]; reason: string }): boolean {
+  async onMergeConflict(task: Task, info: { base: string; branch: string; files: string[]; reason: string }): Promise<boolean> {
     if (!task.assignee || this.isStopped(task.assignee)) return false; // the user decides (decision stays open)
     const files = info.files.length ? info.files.join(', ') : '(see git status)';
+    if (this.engineFor(task.assignee).id === 'grok') {
+      const { assignee, repoId, worktree } = task;
+      if (!repoId || !worktree) return false;
+      await this.quiesce(assignee);
+      const current = this.fm.tasks.get(task.id);
+      if (current?.status !== 'review' || current.assignee !== assignee || current.worktree !== worktree || this.isStopped(assignee)) return false;
+      await this.fm.repos.prepareConflict(repoId, worktree);
+      this.sendBackToWorker(task.id,
+        `Foreman prepared the merge of ${info.base} into your worktree. Resolve the conflicts in ${files} by editing the affected files to keep both sides' changes. ` +
+        `Leave the Git index and commit to Foreman. Then call update_task("${task.id}", status "review", summary) so Foreman runs CI and asks for fresh merge approval.`,
+      );
+      return true;
+    }
     this.sendBackToWorker(
       task.id,
       `${userName()} approved merging ${task.id}, but ${info.branch} now conflicts with ${info.base} (other work was merged into ${info.base} after you started) in: ${files}.\n` +

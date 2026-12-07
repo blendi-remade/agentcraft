@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Agent, Decision, FeedItem, Goal, LogEntry, Repo, Task } from './protocol.js';
+import type { EngineId } from './agents/engine.js';
 import { ensureDir, readJson, writeJsonAtomic } from './util/fsx.js';
 
 export interface BusMessage {
@@ -28,7 +29,7 @@ export interface SessionRecord {
   sessionId?: string;
   model?: string;
   /** the engine whose session this is (absent: claude, from before engines) */
-  engine?: 'claude' | 'codex';
+  engine?: EngineId;
   turns: number;
   costUsd: number;
   updatedAt: number;
