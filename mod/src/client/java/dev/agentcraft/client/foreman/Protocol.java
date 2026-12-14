@@ -87,7 +87,7 @@ public final class Protocol {
 	}
 
 	public enum BackendName implements Wire {
-		SIM, CLAUDE, CODEX, UNKNOWN
+		SIM, CLAUDE, CODEX, HERDR, UNKNOWN
 	}
 
 	public enum AuthStatus implements Wire {
@@ -114,7 +114,7 @@ public final class Protocol {
 
 	public record Agent(String id, String name, AgentRole role, @Nullable String title, String color, @Nullable String accent, String skin,
 		AgentState state, String activity, Station station, @Nullable String taskId, @Nullable String repoId, @Nullable String worktree,
-		@Nullable Boolean paused, @Nullable Boolean active, @Nullable String engine, @Nullable String model) {
+		@Nullable Boolean paused, @Nullable Boolean active, @Nullable String engine, @Nullable String model, @Nullable String desk) {
 		public Agent {
 			name = name == null ? id : name;
 			role = role == null ? AgentRole.UNKNOWN : role;
@@ -132,6 +132,10 @@ public final class Protocol {
 
 		public boolean isPaused() {
 			return paused != null && paused;
+		}
+
+		public String deskId() {
+			return desk == null ? id : desk;
 		}
 	}
 
@@ -268,7 +272,7 @@ public final class Protocol {
 	public record AgentUpsert(Agent agent) {
 	}
 
-	public record AgentLog(String agentId, List<LogEntry> entries) {
+	public record AgentLog(String agentId, List<LogEntry> entries, boolean replace) {
 		public AgentLog {
 			entries = entries == null ? List.of() : List.copyOf(entries);
 		}

@@ -61,7 +61,9 @@ public final class Foreman {
 
 	/** Message an agent ({@code to} = agent id) or everyone ({@code "all"}; a leading "@name" routes it). */
 	public static CompletableFuture<Ack> message(String to, String text) {
-		return link.send(ForemanJson.msg("user.message").put("to", to).put("text", text).json());
+		JsonObject message = ForemanJson.msg("user.message").put("to", to).put("text", text).json();
+		// Herdr waits for any unfinished draft in the target terminal before delivering it.
+		return state != null && state.observingHerdr() ? link.send(message, 80_000) : link.send(message);
 	}
 
 	/** Answer a decision with an option label (preferred) and/or free text. */

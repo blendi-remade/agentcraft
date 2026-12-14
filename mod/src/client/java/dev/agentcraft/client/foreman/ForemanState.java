@@ -93,6 +93,21 @@ public final class ForemanState {
 		return agents.get(id);
 	}
 
+	public boolean observingHerdr() {
+		return status != null && status.backend() == Protocol.BackendName.HERDR;
+	}
+
+	public String monitorAgent(String binding) {
+		if (observingHerdr()) {
+			for (Agent agent : agents.values()) {
+				if (binding.equals(agent.desk())) {
+					return agent.id();
+				}
+			}
+		}
+		return binding;
+	}
+
 	public Map<String, Task> tasks() {
 		return Collections.unmodifiableMap(tasks);
 	}
@@ -378,7 +393,10 @@ public final class ForemanState {
 			}
 			case "agent.log" -> {
 				AgentLog m = ForemanJson.read(json, AgentLog.class);
-				if (m.agentId() != null && !m.entries().isEmpty()) {
+				if (m.agentId() != null && (m.replace() || !m.entries().isEmpty())) {
+					if (m.replace()) {
+						logs.remove(m.agentId());
+					}
 					appendLogs(m.agentId(), m.entries());
 					fire(l -> l.onLog(m.agentId(), m.entries()));
 				}

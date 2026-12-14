@@ -151,11 +151,11 @@ final class MonitorScreen {
 		header(font, s);
 		long oldNewest = newestKey;
 		float added = rows(font, s, oldNewest);
-		if (sameAgent && !geometryChanged && added > 0 && oldNewest != 0) {
+		if (!sameAgent || geometryChanged || (s != null && s.observingHerdr())) {
+			shiftFrom = 0;
+		} else if (added > 0 && oldNewest != 0) {
 			shiftFrom = Math.min(MAX_SHIFT, shift(now) + added);
 			shiftStartNanos = now;
-		} else if (!sameAgent || geometryChanged) {
-			shiftFrom = 0;
 		}
 		background();
 		return true;

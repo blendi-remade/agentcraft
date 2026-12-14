@@ -80,7 +80,8 @@ public class MonitorRenderer extends StationRenderer<MonitorBlockEntity, Monitor
 		}
 		long now = System.nanoTime();
 		ForemanState fs = Foreman.state();
-		String agent = MonitorFeature.resolveAgent(be, s.binding, s.facing, s.panelWidth, s.panelHeight);
+		String binding = MonitorFeature.resolveAgent(be, s.binding, s.facing, s.panelWidth, s.panelHeight);
+		String agent = fs == null ? binding : fs.monitorAgent(binding);
 		ScreenStyle st = MonitorFeature.styleFor(be.getBlockPos());
 		int ppb = density(s.panelWidth, s.panelHeight);
 		MonitorScreen m = MonitorFeature.screen(be.getBlockPos());

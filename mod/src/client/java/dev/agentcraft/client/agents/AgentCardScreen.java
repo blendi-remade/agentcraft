@@ -82,6 +82,7 @@ public final class AgentCardScreen extends Screen {
 	private @Nullable String ownedId;
 	private @Nullable String status;
 	private boolean statusError;
+	private boolean herdrSending;
 	private long statusUntil;
 	private Mode mode = Mode.NONE;
 	private @Nullable EditBox field;
@@ -155,6 +156,10 @@ public final class AgentCardScreen extends Screen {
 	@Override
 	protected void init() {
 		layout();
+		if (observingHerdr()) {
+			openField(Mode.MESSAGE, null);
+			layout();
+		}
 	}
 
 	@Override
@@ -166,6 +171,12 @@ public final class AgentCardScreen extends Screen {
 	@Override
 	public boolean isPauseScreen() {
 		return false;
+	}
+
+	@Override
+	public void onClose() {
+		closeField();
+		super.onClose();
 	}
 
 	@Override
@@ -186,6 +197,11 @@ public final class AgentCardScreen extends Screen {
 	private boolean live() {
 		AgentView v = view();
 		return Foreman.connected() && (v == null || !v.stale);
+	}
+
+	private boolean observingHerdr() {
+		ForemanState st = Foreman.state();
+		return st != null && st.observingHerdr();
 	}
 
 	// ---------------------------------------------------------------- content + layout
@@ -267,13 +283,19 @@ public final class AgentCardScreen extends Screen {
 	}
 
 	private void layout() {
+		Kit.Padding pp = Kit.padding("panel_paper");
+		if (observingHerdr()) {
+			h = pp.top() + 32 + 16 + 12 + (field != null ? 24 : 0) + 34 + pp.bottom();
+			x0 = (this.width - W) / 2;
+			y0 = Math.max(4, (this.height - h) / 2);
+			return;
+		}
 		Font font = this.font;
 		ForemanState st = Foreman.state();
 		if (st != null) {
 			refresh(st);
 		}
 		int taskLines = taskLines(font).size();
-		Kit.Padding pp = Kit.padding("panel_paper");
 		boolean hasReview = owned != null && hasReviewScreen(owned);
 		int options = owned == null || hasReview ? 0 : Math.min(MAX_OPTIONS, owned.options().size());
 		int fixed = pp.top() + 32 + 16 + (taskLines > 0 ? taskLines * ROW + 12 : 12) + filed.size() * 11 + 4
@@ -314,22 +336,25 @@ public final class AgentCardScreen extends Screen {
 		int y = y0 + pp.top();
 		int ink = UiStyle.color("paper.text");
 		int muted = UiStyle.color("paper.muted");
+		boolean herdr = observingHerdr();
 
 		// header: portrait, name, title + role, state on the right
-		Identifier portrait = AgentCraft.id("textures/gui/portrait/" + agentId + "_framed.png");
+		String portraitId = herdr ? ag.skin() : agentId;
+		Identifier portrait = AgentCraft.id("textures/gui/portrait/" + portraitId + "_framed.png");
 		int textX = ix;
 		if (hasPortrait(portrait)) {
 			g.blit(RenderPipelines.GUI_TEXTURED, portrait, ix, y, 0, 0, 20, 20, 20, 20);
 			textX = ix + 26;
 		}
-		Panels.text(g, font, ag.name(), textX, y + 1, UiStyle.agentOnLight(agentId));
 		String role = ag.role() == Protocol.AgentRole.LEAD ? "lead" : "worker";
-		String sub = (ag.title() != null ? ag.title() + " · " : "") + role;
+		String sub = herdr ? (ag.title() == null ? "Herdr" : ag.title()) : (ag.title() != null ? ag.title() + " · " : "") + role;
 		Panels.text(g, font, TextUtil.ellipsize(font, sub, iw - (textX - ix)), textX, y + 12, muted);
 		String fam = v != null ? v.family : ag.state().family();
 		String stateLabel = stateLabel(ag, v);
 		int sw = font.width(stateLabel);
 		int sx = ix + iw - sw;
+		String name = herdr ? TextUtil.ellipsize(font, ag.name(), sx - textX - 15) : ag.name();
+		Panels.text(g, font, name, textX, y + 1, UiStyle.agentOnLight(portraitId));
 		Panels.text(g, font, stateLabel, sx, y + 1, ink);
 		if (v != null && v.showsPaused()) {
 			int bar = UiStyle.color("status.idle", 0xFF9C9488);
@@ -350,6 +375,35 @@ public final class AgentCardScreen extends Screen {
 		String act = v != null ? v.activityLine() : ag.activity();
 		Panels.text(g, font, TextUtil.ellipsize(font, act.isEmpty() ? "-" : act, iw), ix, y, ink);
 		y += 12 + 4;
+		if (herdr) {
+			Task session = st.task(agentId);
+			String project = session != null && session.description() != null ? "Project: " + session.description() : "Herdr session";
+			Panels.text(g, font, TextUtil.ellipsize(font, project, iw), ix, y, muted);
+			y += 12;
+			y = drawField(g, font, ag, ix, y, iw, mouseX, mouseY, a);
+			Btn message = buttons[0];
+			message.x = ix;
+			message.y = y;
+			message.w = 98;
+			message.label = field == null ? "Instruction" : "Send";
+			message.primary = true;
+			message.disabled = field != null
+				&& (herdrSending || !live || ag.state() != AgentState.IDLE || field.getValue().isBlank());
+			buttons[1].w = 0;
+			buttons[2].w = 0;
+			drawButton(g, font, message, mouseX, mouseY);
+			String feedback = herdrSending ? "Waiting for Herdr to deliver…"
+				: status != null && System.currentTimeMillis() < statusUntil ? status
+				: !live ? "Herdr connection unavailable"
+				: ag.state() == AgentState.WAITING_USER ? "Respond in Herdr to continue"
+				: ag.state() != AgentState.IDLE ? "Send when the session is idle"
+				: null;
+			if (feedback != null) {
+				Panels.text(g, font, TextUtil.ellipsize(font, feedback, iw), ix, y + 24,
+					!herdrSending && statusError && feedback.equals(status) ? UiStyle.color("paper.del_fg") : muted);
+			}
+			return;
+		}
 
 		// task
 		List<String> tl = taskLines(font);
@@ -407,19 +461,7 @@ public final class AgentCardScreen extends Screen {
 		y += logH + 6;
 
 		// message / feedback line (a vanilla EditBox in the kit's text field)
-		EditBox f = field;
-		if (f != null) {
-			Panels.sprite(g, Kit.TEXT_FIELD_FOCUSED, ix, y, iw, 18);
-			String tag = mode == Mode.FEEDBACK ? "changes" : "@" + ag.name();
-			int tagColor = mode == Mode.FEEDBACK ? UiStyle.color("paper.link") : UiStyle.agentOnLight(agentId);
-			int pw = Panels.pill(g, font, tag, ix + 3, y + 3, tagColor);
-			int fx = ix + 3 + pw + 4;
-			f.setX(fx);
-			f.setY(y + 5);
-			f.setWidth(ix + iw - 5 - fx);
-			f.extractRenderState(g, mouseX, mouseY, a);
-			y += 24;
-		}
+		y = drawField(g, font, ag, ix, y, iw, mouseX, mouseY, a);
 
 		// actions
 		layoutButtons(ag, ix, y, iw);
@@ -453,6 +495,23 @@ public final class AgentCardScreen extends Screen {
 			}
 			hint(g, font, hx, y, right, "Esc", "close");
 		}
+	}
+
+	private int drawField(GuiGraphicsExtractor g, Font font, Agent ag, int x, int y, int width, int mouseX, int mouseY, float partialTick) {
+		EditBox f = field;
+		if (f == null) {
+			return y;
+		}
+		Panels.sprite(g, Kit.TEXT_FIELD_FOCUSED, x, y, width, 18);
+		String tag = mode == Mode.FEEDBACK ? "changes" : "@" + ag.name();
+		int tagColor = mode == Mode.FEEDBACK ? UiStyle.color("paper.link") : UiStyle.agentOnLight(agentId);
+		int pw = Panels.pill(g, font, TextUtil.ellipsize(font, tag, width / 3), x + 3, y + 3, tagColor);
+		int fx = x + 3 + pw + 4;
+		f.setX(fx);
+		f.setY(y + 5);
+		f.setWidth(x + width - 5 - fx);
+		f.extractRenderState(g, mouseX, mouseY, partialTick);
+		return y + 24;
 	}
 
 	/** The "waits on you" block: kind, ids, the question, one context line, then the review button or the option rows. */
@@ -790,7 +849,11 @@ public final class AgentCardScreen extends Screen {
 	public boolean keyPressed(KeyEvent event) {
 		if (field != null) {
 			if (event.isEscape()) {
-				closeField();
+				if (observingHerdr()) {
+					onClose();
+				} else {
+					closeField();
+				}
 				return true;
 			}
 			if (event.isConfirmation()) {
@@ -802,6 +865,9 @@ public final class AgentCardScreen extends Screen {
 			return true;
 		}
 		int key = event.key();
+		if (observingHerdr() && key != InputConstants.KEY_M) {
+			return super.keyPressed(event);
+		}
 		if (key == InputConstants.KEY_M) {
 			press("message");
 			if (field != null) {
@@ -851,6 +917,9 @@ public final class AgentCardScreen extends Screen {
 			f.setTextColorUneditable(UiStyle.color("paper.disabled"));
 			f.setMaxLength(2000);
 			f.setCanLoseFocus(false);
+			if (observingHerdr()) {
+				f.setHint(Component.literal("Type an instruction…"));
+			}
 			field = addRenderableWidget(f);
 		}
 		mode = m;
@@ -905,6 +974,12 @@ public final class AgentCardScreen extends Screen {
 		if (ag == null) {
 			return;
 		}
+		if (observingHerdr()) {
+			if (id.equals("message")) {
+				pressHerdr(ag);
+			}
+			return;
+		}
 		if (!live()) {
 			setStatus("The Foreman is offline", true);
 			return;
@@ -948,6 +1023,43 @@ public final class AgentCardScreen extends Screen {
 			default -> {
 			}
 		}
+	}
+
+	private void pressHerdr(Agent agent) {
+		if (herdrSending) {
+			return;
+		}
+		EditBox draft = field;
+		if (draft == null) {
+			openField(Mode.MESSAGE, null);
+			return;
+		}
+		if (!live()) {
+			setStatus("Herdr connection unavailable", true);
+			return;
+		}
+		if (agent.state() != AgentState.IDLE) {
+			setStatus("Wait until the Herdr session is idle", true);
+			return;
+		}
+		String text = draft.getValue().trim();
+		if (text.isEmpty()) {
+			return;
+		}
+		herdrSending = true;
+		draft.setEditable(false);
+		Foreman.message(agentId, text).whenComplete((ack, err) -> Minecraft.getInstance().execute(() -> {
+			herdrSending = false;
+			draft.setEditable(true);
+			if (err != null || ack == null) {
+				setStatus("Check the Herdr terminal before sending again", true);
+			} else if (!ack.ok()) {
+				setStatus(ack.error() == null ? "Herdr refused the instruction" : ack.error(), true);
+			} else {
+				draft.setValue("");
+				setStatus("Instruction sent to Herdr", false);
+			}
+		}));
 	}
 
 	private void setStatus(String text, boolean error) {
