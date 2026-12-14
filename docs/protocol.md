@@ -26,7 +26,7 @@
 - <a id="feedkind"></a>**FeedKind**: `goal`, `plan`, `task`, `message`, `decision`, `merge`, `ci`, `memory`, `system`, `error`, `user`
 - <a id="notifylevel"></a>**NotifyLevel**: `info`, `warn`, `need_user`
 - <a id="worktreestatus"></a>**WorktreeStatus**: `active`, `merged`, `abandoned`
-- <a id="backendname"></a>**BackendName**: `sim`, `claude`, `codex`
+- <a id="backendname"></a>**BackendName**: `sim`, `claude`, `codex`, `herdr`
 - <a id="authstatus"></a>**AuthStatus**: `ok`, `failed`, `unknown`, `checking` - `failed` must be shown loudly (in-world banner): the claude backend cannot run.
 
 Exact option labels: merge decisions use `Merge`, `Request changes`, `Reject`; permission decisions use `Allow once`, `Always allow for this agent`, `Deny`. Question decisions use agent-supplied options (may be empty: free text).
@@ -47,6 +47,7 @@ Exact option labels: merge decisions use `Merge`, `Request changes`, `Reject`; p
 | `state` | [AgentState](#agentstate) | yes | What the agent is doing right now; drives nameplate dot color, particles and animation. |
 | `activity` | string | yes | one short line for the nameplate, e.g. "editing src/cli.ts" (<= 48 chars) |
 | `station` | [Station](#station) | yes | Where in the HQ the agent should walk to. `user` = next to the player / Decision Podium. |
+| `desk` | string | no | assigned desk and monitor slot when different from the agent id |
 | `taskId` | string | no |  |
 | `repoId` | string | no |  |
 | `worktree` | string | no | id of the worktree the agent is working in (see Repo.worktrees) |
@@ -432,13 +433,14 @@ An agent was created or changed (state, station, activity, task...). Replace by 
 
 ### `agent.log`
 
-New log lines for an agent monitor (append; keep a bounded tail).
+Agent monitor log lines. Append by default or replace the bounded tail.
 
 | field | type | required | notes |
 | --- | --- | --- | --- |
 | `id` | string | no | client correlation id; the Foreman answers with `ack` {re: id} |
 | `agentId` | string | yes |  |
 | `entries` | [LogEntry](#logentry)[] | yes |  |
+| `replace` | true | no | replace the entire log tail, including with an empty list |
 
 ```json
 {

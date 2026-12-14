@@ -61,7 +61,7 @@ export type NotifyLevel = z.infer<typeof NotifyLevel>;
 export const WorktreeStatus = z.enum(['active', 'merged', 'abandoned']);
 export type WorktreeStatus = z.infer<typeof WorktreeStatus>;
 
-export const BackendName = z.enum(['sim', 'claude', 'codex']);
+export const BackendName = z.enum(['sim', 'claude', 'codex', 'herdr']);
 export type BackendName = z.infer<typeof BackendName>;
 
 export const AuthStatus = z
@@ -88,6 +88,7 @@ export const Agent = z.object({
   state: AgentState,
   activity: z.string().describe('one short line for the nameplate, e.g. "editing src/cli.ts" (<= 48 chars)'),
   station: Station,
+  desk: Id.optional().describe('assigned desk and monitor slot when different from the agent id'),
   taskId: Id.optional(),
   repoId: Id.optional(),
   worktree: Id.optional().describe('id of the worktree the agent is working in (see Repo.worktrees)'),
@@ -282,7 +283,12 @@ export const SnapshotMsg = z.object({
   logs: z.array(AgentLogs).describe('recent log tail per agent (<= 60 entries each)'),
 });
 export const AgentUpsertMsg = z.object({ ...envelope('agent.upsert'), agent: Agent });
-export const AgentLogMsg = z.object({ ...envelope('agent.log'), agentId: Id, entries: z.array(LogEntry) });
+export const AgentLogMsg = z.object({
+  ...envelope('agent.log'),
+  agentId: Id,
+  entries: z.array(LogEntry),
+  replace: z.literal(true).optional().describe('replace the entire log tail, including with an empty list'),
+});
 export const AgentSayMsg = z.object({
   ...envelope('agent.say'),
   agentId: Id,
@@ -457,7 +463,7 @@ export function formatZodError(err: z.ZodError): string {
 export const SERVER_MESSAGES = {
   snapshot: { schema: SnapshotMsg, doc: 'Full state. Sent in reply to every `hello`; the mod rebuilds its view from it.' },
   'agent.upsert': { schema: AgentUpsertMsg, doc: 'An agent was created or changed (state, station, activity, task...). Replace by `agent.id`.' },
-  'agent.log': { schema: AgentLogMsg, doc: 'New log lines for an agent monitor (append; keep a bounded tail).' },
+  'agent.log': { schema: AgentLogMsg, doc: 'Agent monitor log lines. Append by default or replace the bounded tail.' },
   'agent.say': { schema: AgentSayMsg, doc: 'Speech bubble above the agent; also mirrored to the feed.' },
   'task.upsert': { schema: TaskUpsertMsg, doc: 'Task created or changed. Replace by `task.id`.' },
   'decision.upsert': { schema: DecisionUpsertMsg, doc: 'Decision opened, answered or cancelled. Replace by `decision.id`.' },

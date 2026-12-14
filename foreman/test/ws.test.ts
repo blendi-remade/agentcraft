@@ -3,7 +3,9 @@ import { afterAll, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { SimBackend } from '../src/agents/sim/index.js';
 import { BEATS } from '../src/agents/sim/scenario.js';
+import { loadCast } from '../src/cast.js';
 import { silentLogger } from '../src/context.js';
+import { HerdrObserver } from '../src/herdr.js';
 import { ServerMessage, type ServerMessage as SM } from '../src/protocol.js';
 import { ForemanServer } from '../src/server.js';
 import { demoRepo, makeForeman, rmrf, tempDir, until, type Harness } from './helpers.js';
@@ -50,6 +52,122 @@ async function boot(home: string, repoPath: string, extra: string[] = []) {
 const cleanup: string[] = [];
 afterAll(() => {
   for (const d of cleanup) rmrf(d);
+});
+
+describe('WebSocket server + Herdr observer', () => {
+  it('mirrors session cards and monitor output while keeping approval controls in Herdr', async () => {
+    const terminal = { address: 't7', name: 'Tests', agent: 'codex', state: 'live', status: 'working', cwd: 'C:\\code\\demo' };
+    let terminals = [
+      terminal,
+      { address: 't8', name: 'Shell', agent: 'pwsh', state: 'live', status: '' },
+      { address: 't9', name: 'Docs', agent: 'opencode', state: 'live', status: 'idle' },
+      { address: 't10', name: 'Review', agent: 'claude-code', state: 'live', status: 'idle' },
+    ];
+    let screen = '\x1b[32mRunning tests\x1b[0m\r\n  first test';
+    const observer = new HerdrObserver({
+      command: 'hc', cast: loadCast(undefined).cast, version: 'test', userName: 'Player', log: silentLogger,
+      read: async () => JSON.stringify({ terminals }),
+      readScreen: async (address) => JSON.stringify({ text: address === 't7' ? screen : '' }),
+    });
+    const server = new ForemanServer(observer, { host: '127.0.0.1', port: 0, validateOutbound: true, log: silentLogger });
+    const port = await server.start();
+    let client: Client | undefined;
+    try {
+      await observer.start();
+      const a = client = await connect(port);
+      a.send({ type: 'hello', modVersion: 'test', protocol: 1 });
+      await until(() => a.msgs.some((m) => m.type === 'snapshot'));
+      const snapshot = a.msgs.find((m) => m.type === 'snapshot')!;
+      if (snapshot.type !== 'snapshot') throw new Error('expected a snapshot');
+      expect(snapshot.foreman.backend).toBe('herdr');
+      expect(snapshot.agents).toHaveLength(3);
+      const codex = snapshot.agents.find((agent) => agent.name === 'Tests')!;
+      const id = codex.id;
+      expect(codex).toMatchObject({ engine: 'codex', state: 'running', skin: 'kit', station: 'desk', taskId: id, desk: 'marlow' });
+      expect(snapshot.agents.find((agent) => agent.name === 'Docs')).toMatchObject({ skin: 'wren' });
+      expect(snapshot.agents.find((agent) => agent.name === 'Review')).toMatchObject({ engine: 'claude', skin: 'rowan' });
+      expect(snapshot.tasks).toHaveLength(3);
+      expect(snapshot.tasks.find((task) => task.id === id)).toMatchObject({ description: 'demo', status: 'doing', assignee: id });
+      expect(snapshot.logs.find((log) => log.agentId === id)?.entries.map((entry) => entry.text)).toEqual(['Running tests', '  first test']);
+
+      terminal.status = 'blocked';
+      screen = 'Awaiting approval';
+      await until(() => a.msgs.some((m) => m.type === 'agent.upsert' && m.agent.id === id && m.agent.state === 'waiting_user'));
+      await until(() => a.msgs.some((m) => m.type === 'task.upsert' && m.task.id === id && m.task.status === 'review'));
+      await until(() => a.msgs.some((m) => m.type === 'agent.log' && m.agentId === id && m.replace && m.entries[0]?.text === screen));
+      a.send({ type: 'agent.action', id: 'pause', agentId: id, action: 'pause' });
+      await until(() => a.msgs.some((m) => m.type === 'ack' && m.re === 'pause' && !m.ok));
+
+      screen = '';
+      await until(() => a.msgs.some((m) => m.type === 'agent.log' && m.agentId === id && m.replace && m.entries.length === 0));
+
+      terminals = [];
+      await until(() => a.msgs.some((m) => m.type === 'snapshot' && m.agents.length === 0 && m.tasks.length === 0 && m.logs.length === 0));
+      expect(a.invalid).toEqual([]);
+    } finally {
+      client?.close();
+      await observer.close();
+      await server.stop();
+    }
+  });
+
+  it('sends only to the selected idle Herdr session and rejects another instruction during delivery', async () => {
+    const terminal = { address: 't9', name: 'Docs', agent: 'opencode', state: 'live', status: 'idle' };
+    let foreground = 'opencode.exe';
+    const sent: Array<[string, string]> = [];
+    let finishDelivery: () => void = () => undefined;
+    const delivery = new Promise<void>((resolve) => { finishDelivery = resolve; });
+    const observer = new HerdrObserver({
+      command: 'hc', cast: loadCast(undefined).cast, version: 'test', userName: 'Player', log: silentLogger,
+      read: async () => JSON.stringify({ terminals: [terminal] }),
+      readScreen: async () => JSON.stringify({ text: '' }),
+      readProgram: async () => JSON.stringify({
+        state: terminal.state, status: { app: terminal.agent, state: terminal.status }, foreground: { name: foreground },
+      }),
+      sendPrompt: async (address, text) => {
+        sent.push([address, text]);
+        await delivery;
+      },
+    });
+    const server = new ForemanServer(observer, { host: '127.0.0.1', port: 0, validateOutbound: true, log: silentLogger });
+    const port = await server.start();
+    let client: Client | undefined;
+    try {
+      await observer.start();
+      const a = client = await connect(port);
+      a.send({ type: 'hello', modVersion: 'test', protocol: 1 });
+      await until(() => a.msgs.some((m) => m.type === 'snapshot'));
+      const snapshot = a.msgs.find((m) => m.type === 'snapshot');
+      if (snapshot?.type !== 'snapshot') throw new Error('expected a snapshot');
+      const id = snapshot.agents[0]!.id;
+      a.send({ type: 'user.message', id: 'prompt', to: id, text: '  Review the docs  ' });
+      await until(() => sent.length === 1);
+      expect(sent[0]).toEqual(['t9', 'Review the docs']);
+
+      a.send({ type: 'user.message', id: 'duplicate', to: id, text: 'Another instruction' });
+      await until(() => a.msgs.some((m) => m.type === 'ack' && m.re === 'duplicate' && !m.ok));
+      finishDelivery();
+      await until(() => a.msgs.some((m) => m.type === 'ack' && m.re === 'prompt' && m.ok));
+      expect(sent).toHaveLength(1);
+
+      foreground = 'powershell.exe';
+      a.send({ type: 'user.message', id: 'stale-shell', to: id, text: 'Review the docs' });
+      await until(() => a.msgs.some((m) => m.type === 'ack' && m.re === 'stale-shell' && !m.ok));
+      foreground = 'opencode.exe';
+      terminal.status = 'blocked';
+      a.send({ type: 'user.message', id: 'blocked', to: id, text: 'Approve' });
+      await until(() => a.msgs.some((m) => m.type === 'ack' && m.re === 'blocked' && !m.ok));
+      a.send({ type: 'user.message', id: 'broadcast', to: 'all', text: 'Review the docs' });
+      await until(() => a.msgs.some((m) => m.type === 'ack' && m.re === 'broadcast' && !m.ok));
+      expect(sent).toHaveLength(1);
+      expect(a.invalid).toEqual([]);
+    } finally {
+      finishDelivery();
+      client?.close();
+      await observer.close();
+      await server.stop();
+    }
+  });
 });
 
 describe('WebSocket server + sim backend', () => {

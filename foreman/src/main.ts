@@ -1,13 +1,15 @@
-// Foreman entry point: `npm run start -- --backend sim|claude|codex [--repo <path>] [--speed N] ...`
+// Foreman entry point: `npm run start -- --backend sim|claude|codex|herdr ...`
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { createTeam } from './agents/teams.js';
 import { SimBackend } from './agents/sim/index.js';
 import { DEFAULT_SIM_GOAL } from './agents/sim/scenario.js';
+import { loadCast } from './cast.js';
 import { FOREMAN_VERSION, HELP, loadConfig, type Config } from './config.js';
 import { consoleLogger } from './context.js';
 import { Foreman } from './foreman.js';
+import { HerdrObserver } from './herdr.js';
 import { ForemanServer } from './server.js';
 import { claimRunFiles, homeRunFile, liveOwner, profileRunFile, releaseRunFiles } from './runfile.js';
 import { isInsideOrEqual } from './util/fsx.js';
@@ -60,8 +62,9 @@ export async function main(argv: string[]): Promise<void> {
     cfg.repos.push(demo);
   }
 
-  const foreman = new Foreman({ config: cfg, logger: log });
-  const backend = cfg.backend === 'sim' ? new SimBackend(foreman, cfg.sim) : createTeam(foreman, cfg);
+  const foreman = cfg.backend === 'herdr'
+    ? new HerdrObserver({ command: cfg.herdrPath ?? 'hc', cast: loadCast(cfg.projectRoot).cast, version: FOREMAN_VERSION, userName: cfg.userName, log })
+    : new Foreman({ config: cfg, logger: log });
   const server = new ForemanServer(foreman, { host: cfg.host, port: cfg.port, allowBrowserOrigins: cfg.allowBrowserOrigins, validateOutbound: cfg.debug, log });
 
   try {
@@ -84,7 +87,9 @@ export async function main(argv: string[]): Promise<void> {
   const shutdown = async (sig: string) => {
     if (shuttingDown) return;
     shuttingDown = true;
-    log.info(`${sig}: shutting down (state is saved; agents resume on next start)`);
+    log.info(cfg.backend === 'herdr'
+      ? `${sig}: closing the Herdr observer`
+      : `${sig}: shutting down (state is saved; agents resume on next start)`);
     const force = setTimeout(() => process.exit(0), 8000);
     force.unref();
     await server.stop();
@@ -106,6 +111,11 @@ export async function main(argv: string[]): Promise<void> {
   process.on('uncaughtException', (e) => log.error(`uncaught: ${e.stack ?? e}`));
   process.on('unhandledRejection', (e) => log.error(`unhandled rejection: ${(e as Error)?.stack ?? e}`));
 
+  if (foreman instanceof HerdrObserver) {
+    await foreman.start();
+    return;
+  }
+  const backend = cfg.backend === 'sim' ? new SimBackend(foreman, cfg.sim) : createTeam(foreman, cfg);
   await foreman.start(backend);
   if (backend instanceof SimBackend && (cfg.autostart || cfg.goal)) {
     await backend.autostart(cfg.goal ?? DEFAULT_SIM_GOAL);

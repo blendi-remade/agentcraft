@@ -50,7 +50,7 @@ export class ForemanServer {
   port = 0;
 
   constructor(
-    private foreman: Foreman,
+    private foreman: Pick<Foreman, 'subscribe' | 'handle'>,
     private opts: ServerOptions,
   ) {}
 
