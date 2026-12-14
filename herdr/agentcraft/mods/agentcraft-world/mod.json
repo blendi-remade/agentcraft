@@ -1,0 +1,21 @@
+{
+  "place": "top",
+  "size": 38,
+  "title": "AgentCraft",
+  "overlay": {
+    "kind": "popup",
+    "frame": "none",
+    "at": "top",
+    "offset": 100,
+    "width": 400,
+    "height": 38
+  },
+  "palette": [
+    {
+      "title": "AgentCraft",
+      "command": "mod.open",
+      "args": { "name": "agentcraft-world" },
+      "words": "minecraft mundo abrir open world studio agents herdr"
+    }
+  ]
+}
