@@ -2,6 +2,7 @@ package dev.agentcraft.client.taskwall;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
+import dev.agentcraft.client.agents.AgentCardScreen;
 import dev.agentcraft.block.ModBlocks;
 import dev.agentcraft.block.PanelBlock;
 import dev.agentcraft.block.entity.ModBlockEntities;
@@ -101,7 +102,7 @@ public final class TaskWallFeature {
 			Vec3 hit = hr instanceof BlockHitResult bh && hr.getType() == HitResult.Type.BLOCK ? bh.getLocation() : Vec3.atCenterOf(pos);
 			String id = taskAt(pos, state, hit);
 			if (id != null) {
-				mc.gui.setScreen(new TaskScreen(id));
+				openCard(mc, id);
 			}
 		});
 		DevBridge.registerScreen("task", mc -> new TaskScreen(defaultTask()));
@@ -134,7 +135,7 @@ public final class TaskWallFeature {
 							throw new DevBridge.DevException("no task " + open);
 						}
 						selected = open;
-						mc.gui.setScreen(new TaskScreen(open));
+						openCard(mc, open);
 					}
 					if (press != null) {
 						if (!(mc.gui.screen() instanceof TaskScreen ts)) {
@@ -243,6 +244,11 @@ public final class TaskWallFeature {
 	}
 
 	/** Task id of the card under a world hit point on a task board block (null = none). */
+	private static void openCard(Minecraft mc, String id) {
+		ForemanState st = Foreman.state();
+		mc.gui.setScreen(st != null && st.observingHerdr() ? new AgentCardScreen(id) : new TaskScreen(id));
+	}
+
 	static @Nullable String taskAt(BlockPos pos, BlockState state, Vec3 hit) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level == null || !(state.getBlock() instanceof PanelBlock)) {

@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readJson } from './util/fsx.js';
-import type { BackendName } from './protocol.js';
+import { BackendName } from './protocol.js';
 import { defaultUserName } from './user.js';
 import type { EffortLevel } from '@anthropic-ai/claude-agent-sdk';
 
@@ -77,6 +77,7 @@ export interface SimConfig {
 
 export interface Config {
   backend: BackendName;
+  herdrPath?: string;
   /** the person the team works for (prompts, feed, UI); default: the OS user name */
   userName: string;
   home: string;
@@ -207,7 +208,7 @@ export const KNOWN_FLAGS = new Set([
   'lead-model', 'worker-model', 'effort', 'lead-effort', 'max-turns', 'max-turns-lead', 'max-turns-worker',
   'max-concurrent', 'ci', 'max-budget', 'resume', 'lead-review', 'speed', 'seed', 'showcase', 'auto-answer',
   'ambient', 'lead-read-commands', 'lead-engine', 'worker-engine', 'engines', 'codex-path', 'codex-model', 'codex-lead-model',
-  'codex-worker-model', 'codex-effort', 'codex-lead-effort',
+  'codex-worker-model', 'codex-effort', 'codex-lead-effort', 'herdr-path',
 ]);
 
 function engineName(v: unknown, d: EngineName, what: string): EngineName {
@@ -253,12 +254,16 @@ export function loadConfig(argv: string[], env: NodeJS.ProcessEnv = process.env)
   const pick = (k: string, envKey?: string): unknown => flags[k] ?? (envKey ? env[envKey] : undefined) ?? file[k];
 
   const backendRaw = String(pick('backend', 'AGENTCRAFT_BACKEND') ?? 'claude');
-  if (backendRaw !== 'sim' && backendRaw !== 'claude' && backendRaw !== 'codex') throw new Error(`unknown backend "${backendRaw}" (use sim, claude or codex)`);
-  const backend = backendRaw as BackendName;
+  const parsedBackend = BackendName.safeParse(backendRaw);
+  if (!parsedBackend.success) throw new Error(`unknown backend "${backendRaw}" (use ${BackendName.options.join(', ')})`);
+  const backend = parsedBackend.data;
   const profile = str(pick('profile', 'AGENTCRAFT_PROFILE')) ?? backend;
   if (!/^[a-zA-Z0-9_-]+$/.test(profile)) throw new Error(`bad profile name "${profile}"`);
 
   const repoFlag = flags.repo;
+  if (backend === 'herdr' && (repoFlag || flags.goal || flags.autostart || flags.showcase || flags.reset)) {
+    throw new Error('Herdr observer mode does not take --repo, --goal, --autostart, --showcase or --reset');
+  }
   const repos: string[] = [];
   if (typeof repoFlag === 'string') repos.push(...repoFlag.split(',').map((s) => s.trim()).filter(Boolean));
   else if (Array.isArray(file.repos)) repos.push(...(file.repos as string[]));
@@ -275,6 +280,7 @@ export function loadConfig(argv: string[], env: NodeJS.ProcessEnv = process.env)
   const model = str(flags.model);
   const cfg: Config = {
     backend,
+    herdrPath: str(pick('herdr-path', 'AGENTCRAFT_HERDR_PATH')),
     userName: (str(pick('user-name', 'AGENTCRAFT_USER_NAME')) ?? str(file.userName))?.trim().slice(0, 40) || defaultUserName(),
     home,
     profile,
@@ -340,7 +346,7 @@ export const HELP = `AgentCraft Foreman ${FOREMAN_VERSION}
 
 usage: npm run start -- [options]
 
-  --backend sim|claude|codex  agent backend (default: claude; codex = an all-Codex team)
+  --backend sim|claude|codex|herdr  agent backend (default: claude)
   --repo <path>[,<path>]   register local git repo(s) at start (sim: defaults to a fresh sandbox/sim-demo)
   --goal "<text>"          submit a goal right away
   --port <n>               WebSocket port (default 7878, env AGENTCRAFT_PORT)
@@ -384,6 +390,10 @@ usage: npm run start -- [options]
                            "bd show,gh issue view" (env AGENTCRAFT_LEAD_READ_COMMANDS)
   --no-lead-review         skip the lead's review turn before merge decisions
   --no-resume              do not resume interrupted sessions on start
+
+ herdr backend
+  Observe the agents already running in Herdr Desktop/Core using hc ls --json.
+  --herdr-path <path>      hc executable (default: hc on PATH, env AGENTCRAFT_HERDR_PATH)
 
  codex engine (--backend codex, or mixed teams)
   auth: your Codex login (\`codex login\`: ChatGPT or an OpenAI API key)

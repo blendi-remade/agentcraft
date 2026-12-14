@@ -94,6 +94,18 @@ final class TaskBoard {
 			this.label = label;
 			this.card = card;
 		}
+
+		String header(boolean herdr) {
+			if (!herdr) {
+				return label.toUpperCase(Locale.ROOT);
+			}
+			return switch (this) {
+				case TODO -> "IDLE";
+				case DOING -> "WORKING";
+				case REVIEW -> "ATTENTION";
+				case DONE -> "DONE";
+			};
+		}
 	}
 
 	/** One column: header, lane rectangle (target and animated), overflow chip. */
@@ -486,7 +498,8 @@ final class TaskBoard {
 				laneTasks.add(by.get(c.col));
 			}
 		}
-		float[] widths = listMode ? new float[] {ix1 - ix0} : allocate(font, laneTasks, avail);
+		boolean herdr = s != null && s.observingHerdr();
+		float[] widths = listMode ? new float[] {ix1 - ix0} : allocate(font, laneTasks, avail, herdr);
 
 		// --- columns + slots
 		Set<String> present = new HashSet<>();
@@ -518,10 +531,10 @@ final class TaskBoard {
 			col.family = listMode ? "working" : switch (col.col) {
 				case TODO -> "idle";
 				case DOING -> "working";
-				case REVIEW -> col.needYou > 0 ? "waiting" : "thinking";
+				case REVIEW -> col.needYou > 0 || herdr ? "waiting" : "thinking";
 				case DONE -> "done";
 			};
-			String label = listMode ? "TASKS" : col.col.label.toUpperCase(Locale.ROOT);
+			String label = listMode ? (herdr ? "SESSIONS" : "TASKS") : col.col.header(herdr);
 			String cs = Integer.toString(col.count);
 			// an explicit "1 blocked" chip (not a red dot next to the count, which read as "4 blocked")
 			String bl = col.blocked > 0 ? col.blocked + " blocked" : "";
@@ -530,7 +543,7 @@ final class TaskBoard {
 			}
 			if (font.width(label) + font.width(cs) + (bl.isEmpty() ? 0 : font.width(bl) + 12) + 12 > col.w) {
 				// tiny board: the count says it all
-				label = cs + (listMode ? " tasks" : "");
+				label = cs + (listMode ? (herdr ? " sessions" : " tasks") : "");
 				cs = "";
 			}
 			col.blockedSeq = seq(bl);
@@ -627,10 +640,10 @@ final class TaskBoard {
 	// ------------------------------------------------------------------ planning
 
 	/** Width of a slim empty lane: the widest header label with a "0" count. */
-	private static float emptyWidth(Font font) {
+	private static float emptyWidth(Font font, boolean herdr) {
 		int w = 0;
 		for (Col c : Col.values()) {
-			w = Math.max(w, font.width(c.label.toUpperCase(Locale.ROOT)));
+			w = Math.max(w, font.width(c.header(herdr)));
 		}
 		return Math.max(48, w + font.width("0") + 14);
 	}
@@ -642,11 +655,11 @@ final class TaskBoard {
 	 * card score ({@link #best}). Equal widths win every tie, so the columns stay put unless a move
 	 * really shows more.
 	 */
-	private float[] allocate(Font font, List<List<Task>> lanes, float avail) {
+	private float[] allocate(Font font, List<List<Task>> lanes, float avail, boolean herdr) {
 		int n = lanes.size();
 		float total = ix1 - ix0 - GAP * (n - 1);
 		float[] w = new float[n];
-		float emptyW = Math.min(emptyWidth(font), total / n);
+		float emptyW = Math.min(emptyWidth(font, herdr), total / n);
 		int filled = 0;
 		for (List<Task> l : lanes) {
 			if (!l.isEmpty()) {
@@ -877,6 +890,8 @@ final class TaskBoard {
 		}
 		String assignee = t.assignee() == null || t.assignee().isBlank() ? null : t.assignee();
 		Agent a = s == null || assignee == null ? null : s.agent(assignee);
+		boolean herdr = s != null && s.observingHerdr();
+		String portraitId = herdr && a != null ? a.skin() : assignee;
 		if (c.size != Size.FULL) {
 			// brief (2 lines) or compact (1 line): the title, and the face where who matters
 			boolean face = compactFace(t, c.col);
@@ -889,7 +904,7 @@ final class TaskBoard {
 					o.lines.add(seq(l));
 				}
 			}
-			o.face = face ? portrait(assignee) : null;
+			o.face = face ? portrait(portraitId) : null;
 			return o;
 		}
 		List<String> reason = reasonLines(t, inner);
@@ -901,21 +916,21 @@ final class TaskBoard {
 		for (String l : reason) {
 			o.reason.add(seq(l));
 		}
-		o.needsYou = StatusMap.needsYou(s, t);
+		o.needsYou = herdr && a != null && a.state().family().equals("waiting") || StatusMap.needsYou(s, t);
 		// assignee: face + name, and their live state dot top-right while they work on this very card
 		float footerLeft = 0;
 		String nameText = null;
 		if (assignee != null) {
-			nameText = a != null ? a.name() : assignee;
-			o.face = portrait(assignee);
-			o.nameColor = UiStyle.agentOnLight(assignee);
+			nameText = herdr ? null : a != null ? a.name() : assignee;
+			o.face = portrait(portraitId);
+			o.nameColor = UiStyle.agentOnLight(portraitId);
 			if (!done && a != null && a.isActive() && t.id().equals(a.taskId())) {
 				o.dot = a.state().family();
 			}
 		}
 		if (o.needsYou) {
 			o.dot = "waiting"; // one mapping everywhere (StatusMap): waits on you = clay, pulsing
-		} else if (t.status() == TaskStatus.REVIEW) {
+		} else if (!herdr && t.status() == TaskStatus.REVIEW) {
 			o.dot = StatusMap.task(s, t);
 		}
 		// footer hint (right): the most useful single fact
@@ -931,7 +946,9 @@ final class TaskBoard {
 			}
 		}
 		String yours = StatusMap.needsYouLabel(s, t);
-		if (blocked && !reason.isEmpty()) {
+		if (herdr) {
+			hint = t.description() == null ? "" : t.description();
+		} else if (blocked && !reason.isEmpty()) {
 			hint = t.id(); // the reason has its own lines above the footer
 		} else if (blocked) {
 			String why = t.blockedReason() == null ? "" : t.blockedReason().replace("`", "").strip();
@@ -967,7 +984,7 @@ final class TaskBoard {
 		}
 		int room = (int) (inner - footerLeft);
 		if (font.width(hint) > room) {
-			hint = blocked || hintColor == error || hint.startsWith("after") ? TextUtil.ellipsize(font, hint, room)
+			hint = herdr || blocked || hintColor == error || hint.startsWith("after") ? TextUtil.ellipsize(font, hint, room)
 				: font.width(t.id()) <= room ? t.id() : "";
 		}
 		o.hint = hint.isEmpty() ? null : seq(hint);

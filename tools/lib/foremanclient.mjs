@@ -154,7 +154,7 @@ export class ForemanClient {
         break;
       case 'feed.add': if (m.item) { s.feed.push(m.item); if (s.feed.length > 500) s.feed.shift(); } break;
       case 'agent.log': {
-        const arr = s.logs.get(m.agentId) ?? [];
+        const arr = m.replace ? [] : (s.logs.get(m.agentId) ?? []);
         arr.push(...(m.entries ?? []));
         if (arr.length > 200) arr.splice(0, arr.length - 200);
         s.logs.set(m.agentId, arr);

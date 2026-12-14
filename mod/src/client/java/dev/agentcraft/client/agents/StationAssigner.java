@@ -41,7 +41,7 @@ public final class StationAssigner {
 		for (Agent a : agents) {
 			String key = stationKey(a);
 			if (key.equals("desk")) {
-				Anchor desk = layout.get(AnchorNames.desk(a.id()));
+				Anchor desk = layout.get(AnchorNames.desk(a.deskId()));
 				if (desk != null) {
 					out.put(a.id(), desk);
 					assigned.put(a.id(), desk.name());

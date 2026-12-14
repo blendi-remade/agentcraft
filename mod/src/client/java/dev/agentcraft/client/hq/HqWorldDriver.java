@@ -166,8 +166,8 @@ public final class HqWorldDriver {
 		Map<String, Boolean> lit = new HashMap<>();
 		Map<String, String> waitingOn = awaiting(st);
 		for (Agent a : st.agents().values()) {
-			lamps.put("agent:" + a.id(), agentLamp(a, waitingOn.containsKey(a.id())));
-			lit.put(a.id(), a.isActive());
+			lamps.put("agent:" + a.deskId(), agentLamp(a, waitingOn.containsKey(a.id())));
+			lit.put(a.deskId(), a.isActive());
 		}
 		int n = 0;
 		for (Repo r : st.repos().values()) {

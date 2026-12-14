@@ -234,6 +234,20 @@ model it runs, like **Opus 5.5** or **GPT-6 Astra**, so a mixed team is easy to 
 
 <br>
 
+## Watch Herdr sessions in Minecraft
+
+Open Herdr Desktop and start Codex or another agent that appears in Herdr's Agents panel. With the Herdr Core command `hc` on PATH, use the same desktop account to launch AgentCraft:
+
+```powershell
+.\tools\launch.ps1 -Backend herdr
+```
+
+On macOS or Linux, run `node tools/unix.mjs launch --backend herdr`. Set `AGENTCRAFT_HERDR_PATH` to the full path to `hc` if needed.
+
+The studio shows one character and one board card per live terminal reporting agent status. Right-click either to see its project, address, and status, and type directly into the instruction field. Press **Enter** or **Send** when the session is idle. The six desk monitors show recent terminal output for the sessions assigned to them. Working agents walk to their desks, or to the shared terminal when the desks are full. The bridge keeps terminal output in memory. Approve actions and respond to blocked prompts in Herdr.
+
+To add the launch bar to Herdr Desktop, run `.\tools\install-herdr-mod.ps1` once from this checkout. The **AgentCraft** bar sits at the top of the Herdr window: **Open world** opens a tab that starts the Herdr bridge and the existing AgentCraft HQ world through the regular launcher, and **Change** picks another checkout with Herdr's folder picker. The mod finds this checkout from the focused terminal, the panes and spaces you have open, or common folders, and remembers the choice in Herdr. You can also open the bar from Herdr's command palette by searching for **AgentCraft**. The bar is cross-platform; on macOS and Linux it runs `node tools/unix.mjs launch --backend herdr --no-wait`.
+
 ## Controls
 
 | Key | What it does |
